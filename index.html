@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Android Studio For Education (Unofficial)</title>
+<link rel="stylesheet" href="css/ide.css">
+</head>
+<body>
+
+<!-- ============ Welcome / New Project wizard ============ -->
+<div id="welcome" class="welcome">
+  <div class="welcome-card">
+    <div class="welcome-side">
+      <div class="brand">
+        <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+          <rect x="4" y="4" width="40" height="40" rx="10" fill="#3ddc84"/>
+          <path d="M14 30c0-6 4.5-10 10-10s10 4 10 10z" fill="#0d1f14"/>
+          <circle cx="20" cy="25.5" r="1.6" fill="#3ddc84"/><circle cx="28" cy="25.5" r="1.6" fill="#3ddc84"/>
+          <path d="M17 18l2.5 3.5M31 18l-2.5 3.5" stroke="#0d1f14" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <div class="brand-name">Android Studio For Education Use For MacOS</div>
+          <div class="brand-sub">Unofficial teaching simulator · not affiliated with Google</div>
+        </div>
+      </div>
+      <nav class="welcome-nav">
+        <button class="wnav on" data-pane="projects">Projects</button>
+        <button class="wnav" data-pane="learn">Learn</button>
+      </nav>
+      <p class="welcome-note">一个模仿 Android Studio 的教学工具。可以写 XML 布局和简化版 Kotlin，在模拟器里"运行"，观察 Build、Logcat 和 Activity 生命周期。不能生成真正的 APK。</p>
+    </div>
+    <div class="welcome-main">
+      <section id="pane-projects" class="wpane">
+        <h1>Welcome to Android Studio <span style="color:var(--green)">for Education</span></h1>
+        <div class="welcome-actions">
+          <button id="btnNewProject" class="btn primary">New Project</button>
+        </div>
+        <h2 class="recent-h">Recent projects</h2>
+        <ul id="recentList" class="recent"></ul>
+      </section>
+      <section id="pane-learn" class="wpane" hidden>
+        <h1>Learn</h1>
+        <ol class="learn-list" id="learnList"></ol>
+      </section>
+      <section id="pane-wizard" class="wpane" hidden>
+        <h1>New Project</h1>
+        <p class="muted">Choose a template</p>
+        <div id="tplGrid" class="tpl-grid"></div>
+        <div class="form">
+          <label>Name <input id="fName" value="My Application" autocomplete="off"></label>
+          <label>Package name <input id="fPkg" value="com.example.myapplication" autocomplete="off"></label>
+          <label>Language
+            <select id="fLang"><option>Kotlin</option><option disabled>Java (not supported in Edu)</option></select>
+          </label>
+          <label>Minimum SDK
+            <select id="fMin">
+              <option value="24">API 24 ("Nougat"; Android 7.0)</option>
+              <option value="26">API 26 ("Oreo"; Android 8.0)</option>
+              <option value="29">API 29 ("Q"; Android 10)</option>
+              <option value="33">API 33 ("Tiramisu"; Android 13)</option>
+            </select>
+          </label>
+          <label>Build configuration language
+            <select><option>Kotlin DSL (build.gradle.kts)</option></select>
+          </label>
+        </div>
+        <div class="wizard-btns">
+          <button id="btnWizCancel" class="btn">Cancel</button>
+          <button id="btnWizFinish" class="btn primary">Finish</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ============ IDE ============ -->
+<div id="ide" class="ide" hidden>
+  <header class="toolbar">
+    <button class="tb-menu" id="btnHome" title="Back to Welcome">☰</button>
+    <div class="tb-project"><span class="dot"></span><span id="tbProject">MyApplication</span></div>
+    <div class="tb-spacer"></div>
+    <div class="tb-group">
+      <span class="tb-chip" title="Run configuration">app</span>
+      <span class="tb-chip" id="tbDevice" title="Target device">📱 Pixel 8 API 35</span>
+      <button class="tb-btn run" id="btnRun" title="Run 'app' (⌃R)">▶</button>
+      <button class="tb-btn" id="btnStop" title="Stop 'app'">■</button>
+      <button class="tb-btn" id="btnSync" title="Sync Project with Gradle Files">⟳</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="side-rail">
+      <button class="rail on" data-tool="project" title="Project">📁</button>
+      <button class="rail" data-tool="lessons" title="Lessons">🎓</button>
+    </aside>
+
+    <section class="tool-left" id="toolLeft">
+      <div class="tool-title" id="leftTitle">Project <span class="muted">· Android</span></div>
+      <div id="tree" class="tree"></div>
+      <div id="lessons" class="lessons" hidden></div>
+    </section>
+
+    <main class="editor-area">
+      <div class="tabs" id="tabs"></div>
+      <div class="editor-split" id="editorSplit">
+        <div class="code-wrap" id="codeWrap">
+          <div class="gutter" id="gutter"></div>
+          <div class="code-box">
+            <pre class="hl" id="hl" aria-hidden="true"></pre>
+            <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+          </div>
+        </div>
+        <div class="design" id="design" hidden>
+          <div class="design-bar">
+            <span class="muted">Design</span>
+            <div class="seg" id="viewSeg">
+              <button data-v="code">Code</button><button data-v="split" class="on">Split</button><button data-v="design">Design</button>
+            </div>
+          </div>
+          <div class="design-canvas"><div class="blueprint-phone"><div class="phone-screen" id="designScreen"></div></div></div>
+        </div>
+      </div>
+      <div class="statusline" id="statusline">Ready</div>
+    </main>
+
+    <section class="emu-panel" id="emuPanel" hidden>
+      <div class="tool-title">Running Devices <span class="muted" id="emuName">· Pixel 8 API 35</span>
+        <button class="x" id="emuClose" title="Hide">×</button></div>
+      <div class="emu-body">
+        <div class="phone" id="phone">
+          <div class="phone-inner" id="phoneInner">
+            <div class="statusbar"><span id="sbTime">12:00</span><span>▾ ▴ ▮</span></div>
+            <div class="screen" id="screen"></div>
+            <div class="navbar">
+              <button id="navBack" title="Back">◀</button>
+              <button id="navHome" title="Home">●</button>
+              <button id="navRecent" title="Overview">■</button>
+            </div>
+          </div>
+        </div>
+        <div class="emu-side">
+          <button id="emuPower" title="Power">⏻</button>
+          <button id="emuRotate" title="Rotate">⟲</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="bottom" id="bottom">
+    <div class="bottom-tabs" id="bottomTabs">
+      <button data-b="build" class="on">Build</button>
+      <button data-b="logcat">Logcat</button>
+      <button data-b="terminal">Terminal</button>
+      <button data-b="problems">Problems <span id="probCount" class="badge" hidden>0</span></button>
+    </div>
+    <div class="bottom-body">
+      <div class="bpane" id="b-build"><pre id="buildOut" class="console"></pre></div>
+      <div class="bpane" id="b-logcat" hidden>
+        <div class="logbar">
+          <input id="logFilter" placeholder="package:mine  (filter, e.g. tag:MainActivity level:debug)" autocomplete="off">
+          <button id="logClear" class="btn sm">Clear</button>
+        </div>
+        <pre id="logOut" class="console"></pre>
+      </div>
+      <div class="bpane" id="b-terminal" hidden>
+        <pre id="termOut" class="console"></pre>
+        <div class="term-in"><span class="prompt" id="termPrompt">~/AndroidStudioProjects/MyApplication $</span><input id="termIn" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="bpane" id="b-problems" hidden><ul id="probList" class="problems"></ul></div>
+    </div>
+  </section>
+</div>
+
+<div id="toast-layer"></div>
+
+<script src="js/templates.js"></script>
+<script src="js/highlight.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/kotlin.js"></script>
+<script src="js/ide.js"></script>
+</body>
+</html>
