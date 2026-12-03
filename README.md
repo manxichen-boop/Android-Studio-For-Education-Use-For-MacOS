@@ -1,52 +1,104 @@
 # Android Studio For Education Use For MacOS
 
-A teaching simulator that looks and behaves like Android Studio. It runs in any browser on macOS (or anywhere), with nothing to install. It is meant for learning the Android development workflow on machines that can't run the real Android Studio.
-
-> ⚠️ **Unofficial — not affiliated with or endorsed by Google. Android and Android Studio are trademarks of Google LLC.**
->
-> **Not a real IDE.** It does not compile Kotlin or produce an APK. Layout XML is rendered by a small HTML renderer, and a subset of Kotlin is translated to JavaScript and run against a fake Android runtime. Use it to learn the workflow, then move to real Android Studio.
-
-一个模仿 Android Studio 的教学工具：可以写 XML 布局和简化版 Kotlin，在模拟器里"运行"，观察 Build、Logcat 和 Activity 生命周期。不能生成真正的 APK。
+[English](#english) · [中文](#中文)
 
 ![Screenshot](screenshot.png)
 
-## Run it
+> ⚠️ **Unofficial · 非官方** — Not affiliated with or endorsed by Google. Android and Android Studio are trademarks of Google LLC.
+> 本项目与 Google 无关，也未获其认可。Android 和 Android Studio 是 Google LLC 的商标。
 
-```bash
-open index.html          # macOS: opens in your default browser
+---
+
+## English
+
+### What is this?
+
+A lightweight practice tool that **looks and feels like Android Studio** and runs in the browser on my Mac.
+
+I made it for myself because I was too lazy to boot up Windows every time just to open Android Studio when all I wanted was to practise layouts, click listeners, Logcat and the Activity lifecycle. It's a personal learning toy, not a product.
+
+### ❗ It cannot build real apps
+
+- It does **not** compile Kotlin, run Gradle, or produce an APK.
+- The "emulator" is a web page drawn with HTML. Nothing can be installed on a phone.
+- Only a **small subset of Kotlin** works (enough for beginner exercises). Real Android APIs such as Intents, RecyclerView, Jetpack Compose and coroutines are not there.
+- Use it to learn the workflow. For a real app, use the real [Android Studio](https://developer.android.com/studio).
+
+### How to use
+
+1. Download or clone this repo:
+   ```bash
+   git clone https://github.com/manxichen-boop/Android-Studio-For-Education-Use-For-MacOS.git
+   ```
+2. Open `index.html` in Chrome or Safari (double-click it, or run `open index.html`). No install, no server, no internet needed.
+3. Click **New Project**, pick a template (Empty, Counter, Login Form, Lifecycle Lab, Debug Challenge), then **Finish**.
+4. Edit files in the **Project** panel on the left:
+   - `res/layout/activity_main.xml`: the screen. Use **Code / Split / Design** to see a live preview.
+   - `MainActivity.kt`: the logic (`findViewById`, `setOnClickListener`, `Toast`, `Log.d` …).
+5. Press **▶ Run** (or `Ctrl + R`). Watch the **Build** window, then the emulator boots and opens your app.
+6. Play with it:
+   - Emulator buttons **◀ Back / ● Home / ■ Overview / ⟲ Rotate** trigger real lifecycle callbacks (`onPause`, `onStop`, `onDestroy` …).
+   - **Logcat** shows your `Log.d` messages and crash stack traces. Filter with `package:mine`, `tag:MainActivity`, `level:error`.
+   - **Terminal** accepts a few fake commands: `./gradlew assembleDebug`, `adb devices`, `help`.
+   - **🎓 Lessons** (left rail) has small exercises you can check off.
+
+Projects are saved in your browser's `localStorage`. Clearing browser data deletes them.
+
+---
+
+## 中文
+
+### 这是什么？
+
+一个**长得像 Android Studio**、在 Mac 浏览器里就能跑的轻量练习工具。
+
+做它纯粹是因为我懒：每次想练一下布局、点击事件、Logcat 或 Activity 生命周期，都得切到 Windows 再打开 Android Studio，太麻烦了。所以给自己做了这个小玩意儿，属于个人学习工具，不是正式产品。
+
+### ❗ 它不能开发真实的 App
+
+- **不会**真的编译 Kotlin，也不会运行 Gradle，更生成不了 APK。
+- "模拟器"只是一个用 HTML 画出来的网页，装不到手机上。
+- 只支持**一小部分 Kotlin 写法**（够做入门练习）。Intent、RecyclerView、Jetpack Compose、协程这些真正的 Android 功能都没有。
+- 拿它来熟悉开发流程就好，要做真正的 App 请用正版 [Android Studio](https://developer.android.com/studio)。
+
+### 使用方法
+
+1. 下载或 clone 这个仓库：
+   ```bash
+   git clone https://github.com/manxichen-boop/Android-Studio-For-Education-Use-For-MacOS.git
+   ```
+2. 用 Chrome 或 Safari 打开 `index.html`（双击，或在终端运行 `open index.html`）。不用安装、不用启动服务器，也不用联网。
+3. 点 **New Project**，选一个模板（Empty、Counter、Login Form、Lifecycle Lab、Debug Challenge），再点 **Finish**。
+4. 在左侧 **Project** 面板里改文件：
+   - `res/layout/activity_main.xml`：界面布局。可以切换 **Code / Split / Design**，实时预览。
+   - `MainActivity.kt`：逻辑代码（`findViewById`、`setOnClickListener`、`Toast`、`Log.d` 等）。
+5. 点 **▶ Run**（或按 `Ctrl + R`）。先看 **Build** 窗口里的构建过程，然后模拟器开机并打开你的 App。
+6. 可以试试：
+   - 模拟器上的 **◀ 返回 / ● 主页 / ■ 多任务 / ⟲ 旋转**，会触发真实的生命周期回调（`onPause`、`onStop`、`onDestroy` 等）。
+   - **Logcat** 显示你的 `Log.d` 日志和崩溃时的报错堆栈，可以用 `package:mine`、`tag:MainActivity`、`level:error` 过滤。
+   - **Terminal** 支持几个模拟命令：`./gradlew assembleDebug`、`adb devices`、`help`。
+   - 左侧栏的 **🎓 Lessons** 有几个可以打勾的小练习。
+
+项目保存在浏览器的 `localStorage` 里，清除浏览器数据会把它们一起删掉。
+
+---
+
+## Supported Kotlin · 支持的 Kotlin 写法
+
+`val`/`var`, `lateinit`, functions, `if / else`, `for (i in 1..n)`, string templates `"$x"`, `findViewById<T>(R.id.x)`, `setOnClickListener { }`, `setOnCheckedChangeListener { _, isChecked -> }`, `Toast.makeText(...).show()`, `Log.d/i/w/e`, `View.VISIBLE/GONE`, `getString(R.string.x)`, `Handler().postDelayed({ }, ms)`, lifecycle overrides (`onCreate` … `onDestroy`), and common String helpers (`toInt()`, `toIntOrNull()`, `isEmpty()`, `trim()`, `contains()` …).
+
+Not supported (you get a clear error) · 不支持（会给出明确报错）：`when`, multiple Activities / Intents, coroutines, RecyclerView, Compose.
+
+## Project files · 项目结构
+
 ```
-
-No server, build step or dependencies. Projects are saved in the browser's `localStorage`.
-
-## What you can practise
-
-| Real Android Studio | In Android Studio For Education Use For MacOS |
-|---|---|
-| New Project wizard, templates, package name, minSdk | ✓ 5 templates (Empty, Counter, Login Form, Lifecycle Lab, Debug Challenge) |
-| Project panel (Android view): manifests / kotlin+java / res / Gradle Scripts | ✓ real file structure |
-| Layout editor with Code / Split / Design | ✓ live preview of `LinearLayout`, `FrameLayout`, simplified `ConstraintLayout`, `TextView`, `Button`, `EditText`, `CheckBox`, `Switch`, `ImageView` |
-| Gradle sync and `assembleDebug` tasks in the Build window | ✓ simulated, with real-looking errors (`Unresolved reference`, `Val cannot be reassigned`, type mismatch, AAPT resource errors, `INSTALL_FAILED_OLDER_SDK`) |
-| Emulator: boot, launcher, Back / Home / Overview / Rotate | ✓ with correct Activity lifecycle callbacks and state loss on rotation |
-| Logcat with filters (`package:mine`, `tag:`, `level:`) | ✓ including crash stack traces (`NullPointerException`, `NumberFormatException`, `UninitializedPropertyAccessException`, `SuperNotCalledException`, `Resources$NotFoundException`) |
-| Terminal (`./gradlew`, `adb`) | ✓ simulated commands |
-| — | 🎓 Lessons panel with checkable exercises |
-
-## Supported Kotlin (Edu subset)
-
-`val`/`var`, `lateinit`, functions, `if / else`, `for (i in 1..n)`, string templates, `findViewById<T>(R.id.x)`, `setOnClickListener { }`, `setOnCheckedChangeListener { _, isChecked -> }`, `Toast.makeText(...).show()`, `Log.d/i/w/e`, `View.VISIBLE/GONE`, `getString(R.string.x)`, `Handler().postDelayed({ }, ms)`, lifecycle overrides (`onCreate` … `onDestroy`), and common String helpers (`toInt()`, `toIntOrNull()`, `isEmpty()`, `trim()`, `contains()` …).
-
-Not supported (you get a clear error): `when`, multiple Activities / Intents, coroutines, RecyclerView, Compose.
-
-## Project layout
-
-```
-index.html          UI shell
-css/ide.css         dark IDE theme + Android widget styles
-js/templates.js     project templates (real Android file structure)
-js/highlight.js     Kotlin / XML / TOML syntax highlighting
-js/layout.js        layout XML → HTML renderer
-js/kotlin.js        Kotlin-subset checker + translator + exceptions
-js/ide.js           IDE, Gradle build simulation, emulator, Logcat, terminal, lessons
+index.html          UI shell · 界面
+css/ide.css         IDE theme + Android widget styles · 样式
+js/templates.js     project templates · 项目模板
+js/highlight.js     Kotlin / XML syntax highlighting · 语法高亮
+js/layout.js        layout XML → HTML renderer · 布局渲染
+js/kotlin.js        Kotlin-subset checker & translator · Kotlin 子集检查与转换
+js/ide.js           IDE, fake Gradle build, emulator, Logcat, terminal, lessons · 主逻辑
 ```
 
 ## License
