@@ -28,7 +28,7 @@
         <button class="wnav on" data-pane="projects">Projects</button>
         <button class="wnav" data-pane="learn">Learn</button>
       </nav>
-      <p class="welcome-note">一个模仿 Android Studio 的教学工具。可以写 XML 布局和简化版 Kotlin，在模拟器里"运行"，观察 Build、Logcat 和 Activity 生命周期。不能生成真正的 APK。</p>
+      <p class="welcome-note">一个模仿 Android Studio 的教学工具。可以写 XML 布局和简化版 Java / Kotlin，在模拟器里"运行"，观察 Build、Logcat 和 Activity 生命周期。不能生成真正的 APK。</p>
     </div>
     <div class="welcome-main">
       <section id="pane-projects" class="wpane">
@@ -51,7 +51,7 @@
           <label>Name <input id="fName" value="My Application" autocomplete="off"></label>
           <label>Package name <input id="fPkg" value="com.example.myapplication" autocomplete="off"></label>
           <label>Language
-            <select id="fLang"><option>Kotlin</option><option disabled>Java (not supported in Edu)</option></select>
+            <select id="fLang"><option value="java" selected>Java</option><option value="kotlin">Kotlin</option></select>
           </label>
           <label>Minimum SDK
             <select id="fMin">
@@ -178,6 +178,7 @@
 <script src="js/highlight.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/kotlin.js"></script>
+<script src="js/java.js"></script>
 <script src="js/ide.js"></script>
 </body>
 </html>

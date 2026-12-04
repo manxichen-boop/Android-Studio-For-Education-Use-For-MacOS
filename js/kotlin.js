@@ -241,7 +241,7 @@
     const supers = ['onCreate', 'onStart', 'onResume', 'onPause', 'onStop', 'onDestroy', 'onRestart'];
     const body = `"use strict";const {Log, Toast, View, Color, Handler, Looper, Bundle, println, print, __find, __getString, __res, __this, __lateinit, __range, __repeat, __list, maxOf, minOf, abs, setContentView, finish, Random} = __rt;` +
       `let ${supers.map(n => `__super_${n} = true`).join(', ')};` + s +
-      `\n;return { ${supers.map(n => `${n}: (typeof ${n} === "function") ? function(){ ${n}.apply(null, arguments); if (!__super_${n}) __rt.__superNotCalled("${n}"); } : null`).join(', ')} };`;
+      `\n;return { ${supers.map(n => `${n}: (typeof ${n} === "function") ? function(){ ${n}.apply(null, arguments); if (!__super_${n}) __rt.__superNotCalled("${n}"); } : null`).join(', ')}, __methods: { ${[...new Set([...s.matchAll(/\bfunction\s+(\w+)\s*\(/g)].map(x => x[1]))].map(n => `${n}: ${n}`).join(', ')} } };`;
     let factory;
     try { factory = new Function('__rt', body); }
     catch (e) {
@@ -279,7 +279,7 @@
       return { name: 'java.lang.NullPointerException', msg: `Attempt to invoke virtual method on a null object reference (accessing '${prop}')` };
     }
     pm = m.match(/^(?:Can't find variable: |)(\w+) is not defined|Can't find variable: (\w+)/);
-    if (pm) return { name: 'kotlin.NotImplementedError', msg: `Unresolved reference '${pm[1] || pm[2]}' (a real Kotlin compiler would reject this at build time)` };
+    if (pm) return { name: 'java.lang.RuntimeException', msg: `Unresolved reference '${pm[1] || pm[2]}' (a real compiler would reject this at build time: cannot find symbol)` };
     if (/is not a function/.test(m)) return { name: 'java.lang.NoSuchMethodError', msg: m.replace(/^.*?(\w+(?:\.\w+)*) is not a function.*$/, "No method '$1' (not available in Edu runtime)") };
     return { name: 'java.lang.RuntimeException', msg: m };
   }

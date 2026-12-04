@@ -5,7 +5,7 @@
   const $$ = s => Array.from(document.querySelectorAll(s));
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const L = window.DSE_layout, K = window.DSE_kotlin, TPL = window.DSE_TEMPLATES;
+  const L = window.DSE_layout, K = window.DSE_kotlin, J = window.DSE_java, TPL = window.DSE_TEMPLATES;
 
   // ================= storage =================
   const store = {
@@ -38,19 +38,26 @@
   $('#tplGrid').addEventListener('click', e => {
     const b = e.target.closest('.tpl'); if (!b) return;
     tplChoice = b.dataset.tpl; renderTemplates();
-    const names = { empty: 'My Application', counter: 'Counter', login: 'Login Demo', lifecycle: 'Lifecycle Lab', broken: 'Debug Challenge' };
-    $('#fName').value = names[tplChoice]; syncPkg();
+    const names = { empty: 'My Application', counter: 'Counter', login: 'Login Demo', lifecycle: 'Lifecycle Lab', broken: 'Debug Challenge',
+      radio: 'Subscription', spinner: 'Appointment', listview: 'Chapter List', intent: 'Birth Month' };
+    $('#fName').value = names[tplChoice]; syncPkg(); syncLang();
   });
+  function syncLang() {
+    const only = TPL[tplChoice].javaOnly;
+    const k = $('#fLang').querySelector('option[value=kotlin]');
+    k.disabled = !!only; k.textContent = only ? 'Kotlin (this template is Java only)' : 'Kotlin';
+    if (only) $('#fLang').value = 'java';
+  }
   function syncPkg() { $('#fPkg').value = 'com.example.' + ($('#fName').value.toLowerCase().replace(/[^a-z0-9]/g, '') || 'app'); }
   $('#fName').addEventListener('input', syncPkg);
   $$('.wnav').forEach(b => b.addEventListener('click', () => showPane(b.dataset.pane)));
-  $('#btnNewProject').addEventListener('click', () => { renderTemplates(); showPane('wizard'); });
+  $('#btnNewProject').addEventListener('click', () => { renderTemplates(); syncLang(); showPane('wizard'); });
   $('#btnWizCancel').addEventListener('click', () => showPane('projects'));
   $('#btnWizFinish').addEventListener('click', () => {
     const name = $('#fName').value.trim() || 'My Application';
     const pkg = $('#fPkg').value.trim();
     if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(pkg)) { $('#fPkg').focus(); $('#fPkg').style.borderColor = 'var(--err)'; return; }
-    const p = window.DSE_makeProject(tplChoice, name, pkg, $('#fMin').value);
+    const p = window.DSE_makeProject(tplChoice, name, pkg, $('#fMin').value, $('#fLang').value);
     projects.unshift(p); store.save(projects);
     openProject(p, true);
   });
@@ -116,7 +123,7 @@
       file('settings.gradle.kts', 'settings.gradle.kts (Project Settings)')
     ], 'gradle')];
   }
-  function fileIcon(p) { return p.endsWith('.kt') ? '🟣' : p.endsWith('.kts') ? '🐘' : p.endsWith('.toml') ? '⚙️' : p.includes('/layout/') ? '🖼' : p.endsWith('Manifest.xml') ? '📄' : '🔶'; }
+  function fileIcon(p) { return p.endsWith('.java') ? '☕' : p.endsWith('.kt') ? '🟣' : p.endsWith('.kts') ? '🐘' : p.endsWith('.toml') ? '⚙️' : p.includes('/layout/') ? '🖼' : p.endsWith('Manifest.xml') ? '📄' : '🔶'; }
   function renderTree() {
     const rows = [];
     const walk = (nodes, depth) => nodes.forEach(n => {
@@ -215,7 +222,7 @@
     if (!P) return;
     const before = code.value.slice(0, code.selectionStart);
     const line = before.split('\n').length, col = before.length - before.lastIndexOf('\n');
-    const lang = activePath.endsWith('.kt') ? 'Kotlin' : activePath.endsWith('.kts') ? 'Gradle Kotlin DSL' : activePath.endsWith('.xml') ? 'XML' : 'TOML';
+    const lang = activePath.endsWith('.java') ? 'Java' : activePath.endsWith('.kt') ? 'Kotlin' : activePath.endsWith('.kts') ? 'Gradle Kotlin DSL' : activePath.endsWith('.xml') ? 'XML' : 'TOML';
     $('#statusline').textContent = `${dirName(P.name)} > ${activePath.replace(/^app\/src\/main\//, 'app > ').replace(/\//g, ' > ')}      ${line}:${col}   LF   UTF-8   4 spaces   ${lang}`;
   }
   let flashT;
@@ -237,7 +244,14 @@
   });
 
   // ================= project helpers =================
-  const kotlinPath = () => Object.keys(P.files).find(f => f.endsWith('/MainActivity.kt')) || Object.keys(P.files).find(f => f.endsWith('.kt'));
+  const codeFiles = () => Object.keys(P.files).filter(f => f.startsWith('app/src/main/java/') && /\.(kt|java)$/.test(f));
+  const classOf = f => f.split('/').pop().replace(/\.(kt|java)$/, '');
+  const activityPath = (name = 'MainActivity') => codeFiles().find(f => classOf(f) === name);
+  const kotlinPath = () => activityPath('MainActivity') || codeFiles()[0];
+  function compileFile(path) {
+    const ctx = compileCtx(); ctx.activityName = classOf(path);
+    return path.endsWith('.java') ? J.compile(P.files[path], ctx) : K.compile(P.files[path], ctx);
+  }
   const layoutFiles = () => Object.keys(P.files).filter(f => f.includes('/res/layout/'));
   function manifestInfo() {
     const r = L.parseXml(P.files['app/src/main/AndroidManifest.xml'] || '');
@@ -275,13 +289,12 @@
   function compileCtx() {
     const ids = new Set(), layouts = new Set();
     layoutFiles().forEach(f => { layouts.add(f.split('/').pop().replace('.xml', '')); L.layoutIds(P.files[f]).forEach(i => ids.add(i)); });
-    return { ids, layouts, res: L.readValues(P.files), activityName: 'MainActivity' };
+    return { ids, layouts, classes: new Set(codeFiles().map(classOf)), res: L.readValues(P.files), activityName: 'MainActivity' };
   }
   function analyze() {
     problems = [];
-    const kp = kotlinPath();
-    if (kp) {
-      const r = K.compile(P.files[kp], compileCtx());
+    for (const kp of codeFiles()) {
+      const r = compileFile(kp);
       r.errors.forEach(e => problems.push({ path: kp, line: e.line, col: e.col, msg: e.msg, sev: 'e' }));
       r.warnings.forEach(e => problems.push({ path: kp, line: e.line, col: e.col, msg: e.msg, sev: 'w' }));
     }
@@ -373,10 +386,11 @@
     const g = gradleInfo();
     const tasks = [':app:preBuild UP-TO-DATE', ':app:preDebugBuild UP-TO-DATE', ':app:checkDebugAarMetadata', ':app:generateDebugResValues',
       ':app:mapDebugSourceSetPaths', ':app:generateDebugResources', ':app:mergeDebugResources', ':app:processDebugMainManifest',
-      ':app:processDebugManifest', ':app:processDebugResources', ':app:compileDebugKotlin', ':app:compileDebugJavaWithJavac NO-SOURCE',
+      ':app:processDebugManifest', ':app:processDebugResources', ':app:compileDebugKotlin' + (codeFiles().some(f => f.endsWith('.kt')) ? '' : ' NO-SOURCE'), ':app:compileDebugJavaWithJavac' + (codeFiles().some(f => f.endsWith('.java')) ? '' : ' NO-SOURCE'),
       ':app:dexBuilderDebug', ':app:mergeDebugDexs', ':app:packageDebug', ':app:createDebugApkListingFileRedirect', ':app:assembleDebug'];
     const xmlErr = problems.filter(p => p.sev === 'e' && p.path.endsWith('.xml'));
     const ktErr = problems.filter(p => p.sev === 'e' && p.path.endsWith('.kt'));
+    const jErr = problems.filter(p => p.sev === 'e' && p.path.endsWith('.java'));
     const man = manifestInfo();
     for (const t of tasks) {
       await sleep(40 + Math.random() * 70);
@@ -391,7 +405,20 @@
         bLine(`<span class="e">ERROR:</span> <span class="lnk" data-goto="app/src/main/AndroidManifest.xml|${man.line}">AndroidManifest.xml:${man.line}</span>: ${esc(man.error)}`);
         return endBuild(false, t0, "Manifest merger failed");
       }
-      if (t === ':app:compileDebugKotlin') {
+      if (t.startsWith(':app:compileDebugJavaWithJavac') && codeFiles().some(f => f.endsWith('.java'))) {
+        const link = p => `<span class="lnk" data-goto="${esc(p.path)}|${p.line}">${esc(projDir() + '/' + p.path)}:${p.line}</span>`;
+        problems.filter(p => p.sev === 'w' && p.path.endsWith('.java')).forEach(p => bLine(`${link(p)}: <span class="w">warning:</span> ${esc(p.msg)}`));
+        if (jErr.length) {
+          bLine('&gt; Task :app:compileDebugJavaWithJavac <span class="e">FAILED</span>');
+          jErr.forEach(p => {
+            const src = (P.files[p.path] || '').split('\n')[p.line - 1] || '';
+            bLine(`${link(p)}: <span class="e">error:</span> ${esc(p.msg)}\n<span class="muted">${esc(src)}\n${' '.repeat(Math.max(0, p.col - 1))}^</span>`);
+          });
+          bLine(`${jErr.length} error${jErr.length > 1 ? 's' : ''}`);
+          return endBuild(false, t0, "Execution failed for task ':app:compileDebugJavaWithJavac'. > Compilation failed; see the compiler error output for details.");
+        }
+      }
+      if (t.startsWith(':app:compileDebugKotlin') && codeFiles().some(f => f.endsWith('.kt'))) {
         problems.filter(p => p.sev === 'w' && p.path.endsWith('.kt')).forEach(p =>
           bLine(`<span class="w">w:</span> <span class="lnk" data-goto="${esc(p.path)}|${p.line}">file://${esc(projDir() + '/' + p.path)}:${p.line}:${p.col}</span> ${esc(p.msg)}`));
         if (ktErr.length) {
@@ -458,7 +485,14 @@
   // ================= Emulator =================
   const DEVICE_API = 35;
   const screen = $('#screen');
-  const emu = { state: 'off', pid: 0, act: null, actState: 'none', land: false, saved: null, installed: false };
+  // The emulator keeps a stack of Activities (Back / finish() pop it, startActivity() pushes).
+  const emu = {
+    state: 'off', pid: 0, land: false, saved: null, installed: false, stack: [],
+    get act() { return this.stack[this.stack.length - 1] || null; },
+    set act(v) { if (v === null) this.stack = []; else this.stack.push(v); },
+    get actState() { return this.act ? this.act.state : 'destroyed'; },
+    set actState(v) { if (this.act) this.act.state = v; }
+  };
 
   function clock() { const d = new Date(); $('#sbTime').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; }
   setInterval(clock, 15000); clock();
@@ -497,10 +531,10 @@
     bLine(`<span class="muted">${ts()}: Launching 'app' on Pixel 8 API 35.</span>`);
     bLine(`Install successfully finished in ${(250 + Math.random() * 300) | 0} ms.`);
     bLine(`$ adb shell am start -n "${g.appId}/${P.pkg}.MainActivity" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`);
-    if (emu.act) await destroyActivity(false, true); // re-install kills old process
+    while (emu.act) await destroyActivity(); // re-install kills the old process
     emu.installed = true;
     newProcess();
-    await createActivity();
+    await createActivity('MainActivity', null);
   }
   function newProcess() {
     emu.pid = 4000 + Math.floor(Math.random() * 5000);
@@ -508,51 +542,125 @@
     log('I', 'Zygote', 'Process forked', true);
   }
 
-  // ---- the Android runtime handed to translated Kotlin ----
-  function makeRuntime(rootRef, compiledFiles) {
+  // ---- classes shared by every runtime ----
+  const Kt = K.KtException;
+  class Intent {
+    constructor(ctx, target) { this.target = target || null; this.extras = {}; }
+    putExtra(k, v) { this.extras[k] = v; return this; }
+    getStringExtra(k) { const v = this.extras[k]; return typeof v === 'string' ? v : null; }
+    getIntExtra(k, d) { const v = this.extras[k]; return typeof v === 'number' && Number.isInteger(v) ? v : d; }
+    getDoubleExtra(k, d) { const v = this.extras[k]; return typeof v === 'number' ? v : d; }
+    getBooleanExtra(k, d) { const v = this.extras[k]; return typeof v === 'boolean' ? v : d; }
+    hasExtra(k) { return k in this.extras; }
+  }
+  class ArrayAdapter {
+    constructor(ctx, layout, data) { this.items = Array.isArray(data) ? data.slice() : []; this._views = []; }
+    static createFromResource(ctx, arr, layout) { return new ArrayAdapter(ctx, layout, arr || []); }
+    setDropDownViewResource() { }
+    getItem(i) { return this.items[i]; }
+    getCount() { return this.items.length; }
+    add(x) { this.items.push(x); this.notifyDataSetChanged(); }
+    clear() { this.items.length = 0; this.notifyDataSetChanged(); }
+    notifyDataSetChanged() { this._views.forEach(f => f()); }
+  }
+  const callL = (l, m, ...args) => typeof l === 'function' ? l(...args) : l && typeof l[m] === 'function' ? l[m](...args) : undefined;
+
+  // ---- the Android runtime handed to the translated Java / Kotlin of ONE activity ----
+  function makeRuntime(act) {
+    const rootRef = act.ref;
     const res = L.readValues(P.files);
-    const Kt = K.KtException;
     const View = { VISIBLE: 0, INVISIBLE: 4, GONE: 8 };
     const Color = { RED: '#f44336', GREEN: '#4caf50', BLUE: '#2196f3', BLACK: '#000', WHITE: '#fff', GRAY: '#888', YELLOW: '#ffeb3b', TRANSPARENT: 'transparent',
       parseColor: s => { const c = s.length === 9 ? 'rgba(' + [3, 5, 7].map(i => parseInt(s.slice(i, i + 2), 16)).join(',') + ',' + (parseInt(s.slice(1, 3), 16) / 255) + ')' : s; return c; },
       rgb: (r, g, b) => `rgb(${r},${g},${b})` };
-    const alive = () => emu.act && emu.act.rt === rt && emu.actState !== 'destroyed';
+    const alive = () => emu.act === act && act.state !== 'destroyed';
     const guard = fn => function () { if (!alive()) return; try { return fn.apply(this, arguments); } catch (e) { crash(e); } };
     const wrappers = new Map();
+    const ctxObj = { toString: () => `${P.pkg}.${act.name}@${emu.pid.toString(16)}`, finish: () => setTimeout(() => finishActivity(act), 0), __ctx: true };
     function wrap(v) {
       if (wrappers.has(v.el)) return wrappers.get(v.el);
       const el = v.el, type = v.type;
-      const textEl = () => (type === 'CheckBox' || type === 'Switch') ? el.querySelector('span') : el;
+      const hasBox = type === 'CheckBox' || type === 'Switch' || type === 'RadioButton';
+      const textEl = () => hasBox ? el.querySelector('span') : el;
       const box = () => el.querySelector('input');
-      let errEl = null;
+      let errEl = null, adapter = null, itemClick = null, itemSel = null;
+      const radioId = r => r && r.closest('[data-id]') && r.closest('[data-id]') !== el ? r.closest('[data-id]').dataset.id : -1;
+      function renderAdapter() {
+        if (type === 'ListView') {
+          el.innerHTML = '';
+          adapter.items.forEach((t, i) => {
+            const r = document.createElement('div'); r.className = 'av-row'; r.textContent = String(t);
+            r.onclick = guard(() => { if (itemClick) callL(itemClick, 'onItemClick', w, r, i, i); });
+            el.appendChild(r);
+          });
+        } else if (type === 'Spinner') {
+          const keep = el.selectedIndex;
+          el.innerHTML = adapter.items.map(t => `<option>${esc(String(t))}</option>`).join('');
+          if (keep > 0 && keep < adapter.items.length) el.selectedIndex = keep;
+        }
+      }
       const w = {
         id: v.id,
+        getId() { return v.id; },
+        // ---- text ----
         get text() { return type === 'EditText' ? el.value : textEl().textContent; },
         set text(x) { w.setText(x); },
+        getText() { return w.text; },
         setText(x) {
-          if (typeof x === 'number') throw new Kt('android.content.res.Resources$NotFoundException', `String resource ID #0x${(x >>> 0).toString(16)}`);
-          if (x === null || x === undefined) x = '';
+          if (typeof x === 'number') throw new Kt('android.content.res.Resources$NotFoundException', `String resource ID #0x${(x >>> 0).toString(16)}  (setText(int) expects a resource ID — use String.valueOf(number))`);
+          if (x === null || x === undefined) x = type === 'EditText' ? '' : 'null';
           if (type === 'EditText') el.value = String(x); else textEl().textContent = String(x);
         },
-        get hint() { return el.placeholder || ''; }, set hint(x) { el.placeholder = x; },
+        get hint() { return el.placeholder || ''; }, set hint(x) { el.placeholder = x; }, setHint(x) { el.placeholder = x; },
         set error(msg) {
           if (errEl) { errEl.remove(); errEl = null; }
           el.style.borderBottomColor = msg ? '#b3261e' : '';
           if (msg) { errEl = document.createElement('div'); errEl.textContent = '⚠ ' + msg; errEl.style.cssText = 'color:#b3261e;font-size:12px;margin:2px 4px 0'; el.after(errEl); }
         },
         get error() { return errEl ? errEl.textContent.slice(2) : null; },
+        setError(msg) { w.error = msg; }, getError() { return w.error; },
+        // ---- state ----
         get visibility() { return el.style.display === 'none' ? 8 : el.style.visibility === 'hidden' ? 4 : 0; },
         set visibility(x) { el.style.display = x === 8 ? 'none' : ''; el.style.visibility = x === 4 ? 'hidden' : ''; },
-        get isEnabled() { return !(type === 'CheckBox' || type === 'Switch' ? box().disabled : el.disabled); },
-        set isEnabled(x) { if (type === 'CheckBox' || type === 'Switch') box().disabled = !x; else el.disabled = !x; el.style.opacity = x ? '' : (type === 'Button' ? '' : '.5'); },
+        setVisibility(x) { w.visibility = x; }, getVisibility() { return w.visibility; },
+        get isEnabled() { return !(hasBox ? box().disabled : el.disabled); },
+        set isEnabled(x) { if (hasBox) box().disabled = !x; else el.disabled = !x; el.style.opacity = x ? '' : (type === 'Button' ? '' : '.5'); },
+        setEnabled(x) { w.isEnabled = x; },
         get isChecked() { return box() ? box().checked : false; }, set isChecked(x) { if (box()) box().checked = !!x; },
-        get alpha() { return Number(el.style.opacity || 1); }, set alpha(x) { el.style.opacity = x; },
-        get textSize() { return parseFloat(getComputedStyle(el).fontSize); }, set textSize(x) { el.style.fontSize = x + 'px'; },
+        setChecked(x) { w.isChecked = x; },
+        get alpha() { return Number(el.style.opacity || 1); }, set alpha(x) { el.style.opacity = x; }, setAlpha(x) { el.style.opacity = x; },
+        get textSize() { return parseFloat(getComputedStyle(el).fontSize); }, set textSize(x) { el.style.fontSize = x + 'px'; }, setTextSize(x) { el.style.fontSize = x + 'px'; },
         setTextColor(c) { el.style.color = c; }, setBackgroundColor(c) { el.style.background = c; },
-        setOnClickListener(fn) { el.onclick = fn ? guard(() => { log('D', 'ViewRootImpl', `ViewPostIme pointer 1`, false); fn(w); }) : null; },
-        setOnLongClickListener(fn) { el.oncontextmenu = guard(e => { e.preventDefault(); fn(w); }); },
-        setOnCheckedChangeListener(fn) { const b = box(); if (b) b.onchange = guard(() => fn(w, b.checked)); },
-        addTextChangedListener(fn) { el.oninput = guard(() => fn(el.value)); },
+        // ---- listeners (a Kotlin lambda, a Java lambda, or a Java anonymous class object) ----
+        setOnClickListener(l) { el.onclick = l ? guard(() => { log('D', 'ViewRootImpl', 'ViewPostIme pointer 1', false); callL(l, 'onClick', w); }) : null; },
+        setOnLongClickListener(l) { el.oncontextmenu = guard(e => { e.preventDefault(); callL(l, 'onLongClick', w); }); },
+        setOnCheckedChangeListener(l) {
+          if (type === 'RadioGroup') el.querySelectorAll('input[type=radio]').forEach(r => r.onchange = guard(() => callL(l, 'onCheckedChanged', w, radioId(r))));
+          else { const b = box(); if (b) b.onchange = guard(() => callL(l, 'onCheckedChanged', w, b.checked)); }
+        },
+        addTextChangedListener(l) { el.oninput = guard(() => typeof l === 'function' ? l(el.value) : callL(l, 'afterTextChanged', el.value)); },
+        // ---- RadioGroup ----
+        getCheckedRadioButtonId() { return radioId(el.querySelector('input[type=radio]:checked')); },
+        check(id) { const t = el.querySelector(`[data-id="${id}"] input`); if (t) { t.checked = true; t.dispatchEvent(new Event('change')); } },
+        clearCheck() { el.querySelectorAll('input[type=radio]').forEach(r => r.checked = false); },
+        // ---- ListView / Spinner ----
+        setAdapter(a) { adapter = a; a._views.push(renderAdapter); renderAdapter(); },
+        getAdapter() { return adapter; },
+        getItemAtPosition(i) {
+          const items = adapter ? adapter.items : Array.from(el.children).map(c => c.textContent);
+          if (i < 0 || i >= items.length) throw new Kt('java.lang.IndexOutOfBoundsException', `Index ${i} out of bounds for length ${items.length}`);
+          return items[i];
+        },
+        getSelectedItem() { return adapter ? adapter.items[el.selectedIndex] ?? null : el.value; },
+        getSelectedItemPosition() { return el.selectedIndex; },
+        getCount() { return adapter ? adapter.items.length : 0; },
+        setOnItemClickListener(l) { itemClick = l; },
+        setOnItemSelectedListener(l) {
+          itemSel = l;
+          el.onchange = guard(() => callL(l, 'onItemSelected', w, null, el.selectedIndex, el.selectedIndex));
+          // real Android calls onItemSelected once for the first item right after layout
+          setTimeout(guard(() => { if (el.options && el.options.length) callL(l, 'onItemSelected', w, null, el.selectedIndex, el.selectedIndex); }), 30);
+        },
         performClick() { el.click(); return true; },
         requestFocus() { if (type === 'EditText') el.focus(); return true; },
         toString() { return `android.widget.${type}{${Math.random().toString(16).slice(2, 9)} id/${v.id}}`; }
@@ -561,11 +669,12 @@
       return w;
     }
     const rt = {
-      View, Color, Bundle: {},
+      View, Color, Bundle: {}, Intent, ArrayAdapter, AdapterView: {},
+      ArrayList: function () { return []; },
       Log: Object.fromEntries(['v', 'd', 'i', 'w', 'e'].map(l => [l, (tag, msg) => { log(l.toUpperCase(), String(tag), msg); return 0; }])),
       println: m => log('I', 'System.out', m), print: m => log('I', 'System.out', m),
       Toast: { LENGTH_SHORT: 0, LENGTH_LONG: 1, makeText: (ctx, msg, len) => ({ show: () => showToast(typeof msg === 'number' ? res.string[msg] ?? msg : msg, len) }) },
-      Handler: function () { return { postDelayed: (fn, ms) => setTimeout(guard(fn), ms), post: fn => setTimeout(guard(fn), 0) }; },
+      Handler: function () { return { postDelayed: (f, ms) => setTimeout(guard(() => callL(f, 'run')), ms), post: f => setTimeout(guard(() => callL(f, 'run')), 0) }; },
       Looper: { getMainLooper: () => ({}) },
       Random: { nextInt: (a, b) => b === undefined ? Math.floor(Math.random() * a) : a + Math.floor(Math.random() * (b - a)) },
       maxOf: Math.max, minOf: Math.min, abs: Math.abs,
@@ -574,8 +683,15 @@
       __repeat: (n, fn) => { for (let i = 0; i < n; i++) fn(i); },
       __lateinit: name => new Proxy({}, { get(_, k) { if (k === Symbol.toPrimitive || k === 'toJSON') return undefined; throw new Kt('kotlin.UninitializedPropertyAccessException', `lateinit property ${name} has not been initialized`); }, set() { throw new Kt('kotlin.UninitializedPropertyAccessException', `lateinit property ${name} has not been initialized`); } }),
       __getString: k => res.string[k] ?? '',
-      __res: (kind, k) => kind === 'color' ? (L.readValues(P.files).color[k] ? Color.parseColor(L.readValues(P.files).color[k]) : '#000') : res.string[k],
-      __this: { toString: () => `${P.pkg}.MainActivity@${emu.pid.toString(16)}`, finish: () => setTimeout(() => backPressed(), 0) },
+      __res: (kind, k) => kind === 'color' ? (res.color[k] ? Color.parseColor(res.color[k]) : '#000') : kind === 'array' ? (res.array[k] || []) : res.string[k],
+      __str: x => x === null || x === undefined ? 'null' : String(x),
+      __parseInt: s => { const t = String(s); if (!/^[+-]?\d+$/.test(t)) throw new Kt('java.lang.NumberFormatException', `For input string: "${t}"`); return parseInt(t, 10); },
+      __parseDouble: s => { const t = String(s); if (t.trim() === '' || isNaN(Number(t))) throw new Kt('java.lang.NumberFormatException', t.trim() === '' ? 'empty String' : `For input string: "${t}"`); return Number(t); },
+      __this: ctxObj,
+      getApplicationContext: () => ctxObj,
+      getString: v => typeof v === 'string' ? v : '',
+      getIntent: () => act.intent || new Intent(null, act.name),
+      startActivity: intent => { setTimeout(() => startActivityFor(act, intent), 0); },
       setContentView: name => {
         const lf = layoutFiles().find(f => f.endsWith('/' + name + '.xml'));
         const r = L.inflate(P.files[lf], P.files);
@@ -583,12 +699,21 @@
         const content = rootRef.content; content.innerHTML = '';
         r.root.style.flex = r.root.style.flex || '1 1 auto';
         content.appendChild(r.root);
+        // android:onClick="methodName" → public void methodName(View v) in the Activity
+        r.root.querySelectorAll('[data-onclick]').forEach(node => {
+          node.addEventListener('click', guard(() => {
+            const nm = node.dataset.onclick, m = act.inst && act.inst.__methods && act.inst.__methods[nm];
+            const vtype = node.dataset.type || 'View';
+            if (!m || m.length !== 1) throw new Kt('java.lang.IllegalStateException', `Could not find method ${nm}(View) in a parent or ancestor Context for android:onClick attribute defined on view class android.widget.${vtype}${node.dataset.id ? ` with id '${node.dataset.id}'` : ''}${m ? '  (the method exists but must take exactly one View parameter)' : ''}`);
+            m(wrap({ el: node, type: vtype, id: node.dataset.id || '' }));
+          }));
+        });
         requestAnimationFrame(() => L.solve(r.root));
         log('I', 'Choreographer', 'Skipped 0 frames!', false);
       },
-      __find: (id) => { const v = rootRef.views && rootRef.views[id]; return v ? wrap(v) : null; },
-      finish: () => setTimeout(() => backPressed(), 0),
-      __superNotCalled: n => { throw new Kt('android.util.SuperNotCalledException', `Activity {${gradleInfo().appId}/${P.pkg}.MainActivity} did not call through to super.${n}()`); }
+      __find: id => { const v = rootRef.views && rootRef.views[id]; return v ? wrap(v) : null; },
+      finish: () => setTimeout(() => finishActivity(act), 0),
+      __superNotCalled: n => { throw new Kt('android.util.SuperNotCalledException', `Activity {${gradleInfo().appId}/${P.pkg}.${act.name}} did not call through to super.${n}()`); }
     };
     return rt;
   }
@@ -598,100 +723,134 @@
     screen.appendChild(t);
     setTimeout(() => t.remove(), len === 1 ? 3500 : 2000);
   }
+  function showAct(act) { screen.innerHTML = ''; screen.appendChild(act.root); emu.state = 'app'; }
 
-  async function createActivity() {
-    const kp = kotlinPath();
-    const comp = K.compile(P.files[kp], compileCtx());
-    if (comp.errors.length) { bLine('<span class="e">Sources changed since the last build — please Run again.</span>'); return; }
-    screen.innerHTML = '';
+  async function createActivity(name = 'MainActivity', intent = null) {
+    const path = activityPath(name);
+    if (!path) { bLine(`<span class="e">Activity class ${esc(name)} does not exist.</span>`); return false; }
+    const comp = compileFile(path);
+    if (comp.errors.length) { bLine('<span class="e">Sources changed since the last build — please Run again.</span>'); return false; }
     const root = document.createElement('div'); root.className = 'aroot';
-    const landW = emu.land;
     if (hasActionBar()) { const bar = document.createElement('div'); bar.className = 'abar'; bar.textContent = appLabel(); root.appendChild(bar); }
     const content = document.createElement('div'); content.className = 'acontent'; root.appendChild(content);
-    // render at real dp size, then scale to the phone screen
-    const W = landW ? 690 : 360;
+    const W = emu.land ? 690 : 360;          // render at real dp size, then scale to the phone screen
     const scale = screen.clientWidth / W;
     root.style.width = W + 'px'; root.style.height = (screen.clientHeight / scale) + 'px';
     root.style.transform = `scale(${scale})`; root.style.transformOrigin = '0 0'; root.style.right = 'auto'; root.style.bottom = 'auto';
-    screen.appendChild(root);
-    const ref = { content, views: null };
-    const rt = makeRuntime(ref);
-    emu.act = { rt, ref, inst: null, root };
-    emu.state = 'app';
-    log('I', 'ActivityTaskManager', `START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=${gradleInfo().appId}/${P.pkg}.MainActivity} from uid 2000`, false);
-    try {
-      emu.act.inst = comp.factory(rt);
-    } catch (e) { return crash(e, 'MainActivity.<init>'); }
+    const act = { name, path, intent, root, ref: { content, views: null }, inst: null, state: 'initialized' };
+    act.rt = makeRuntime(act);
+    emu.stack.push(act);
+    showAct(act);
+    log('I', 'ActivityTaskManager', `START u0 {${intent ? '' : 'act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] '}cmp=${gradleInfo().appId}/${P.pkg}.${name}${intent && Object.keys(intent.extras).length ? ' (has extras)' : ''}} from uid 10190`, false);
+    try { act.inst = comp.factory(act.rt); }
+    catch (e) { crash(e, `${name}.<init>`); return false; }
     const ok = await lifecycle(['onCreate', 'onStart', 'onResume']);
-    if (!ok) return;
+    if (!ok) return false;
     // restore view state after rotation (Android saves EditText text / checked state for views with ids)
-    if (emu.saved && ref.views) {
-      for (const [id, s] of Object.entries(emu.saved)) { const v = ref.views[id]; if (!v) continue; const inp = v.el.matches('input') ? v.el : v.el.querySelector('input'); if (inp) { if (inp.type === 'checkbox') inp.checked = s; else inp.value = s; } }
+    if (emu.saved && act.ref.views) {
+      for (const [id, s] of Object.entries(emu.saved)) { const v = act.ref.views[id]; if (!v) continue; const inp = v.el.matches('input') ? v.el : v.el.querySelector('input'); if (inp) { if (inp.type === 'checkbox' || inp.type === 'radio') inp.checked = s; else inp.value = s; } }
       emu.saved = null;
     }
-    log('I', 'ActivityTaskManager', `Displayed ${gradleInfo().appId}/${P.pkg}.MainActivity: +${(180 + Math.random() * 200) | 0}ms`, false);
+    log('I', 'ActivityTaskManager', `Displayed ${gradleInfo().appId}/${P.pkg}.${name}: +${(180 + Math.random() * 200) | 0}ms`, false);
     markLesson('run');
+    return true;
   }
 
-  async function lifecycle(names) {
+  const STATE_AFTER = { onCreate: 'created', onStart: 'started', onResume: 'resumed', onPause: 'paused', onStop: 'stopped', onDestroy: 'destroyed', onRestart: 'restarting' };
+  async function lifecycleOf(act, names) {
     for (const n of names) {
-      if (!emu.act) return false;
-      const fn = emu.act.inst && emu.act.inst[n];
-      emu.actState = { onCreate: 'created', onStart: 'started', onResume: 'resumed', onPause: 'paused', onStop: 'stopped', onDestroy: 'destroyed', onRestart: 'restarting' }[n];
+      if (!act || !emu.stack.includes(act)) return false;
+      const fn = act.inst && act.inst[n];
+      act.state = STATE_AFTER[n];
       if (fn) {
         try { fn(n === 'onCreate' ? (emu.saved ? {} : null) : undefined); }
-        catch (e) { crash(e, 'MainActivity.' + n); return false; }
+        catch (e) { crash(e, `${act.name}.${n}`); return false; }
       }
       await sleep(15);
     }
     return true;
   }
+  const lifecycle = names => lifecycleOf(emu.act, names);
 
-  function crash(e, where) {
-    if (!emu.act) return;
+  async function startActivityFor(from, intent) {
+    if (!(intent instanceof Intent)) return crash(new Kt('java.lang.NullPointerException', 'startActivity() was given null instead of an Intent'), `${from.name}.startActivity`);
+    const target = intent.target;
+    const man = manifestInfo();
+    const declared = man.acts && man.acts.some(a => a.name === target);
+    log('I', 'ActivityTaskManager', `START u0 {cmp=${gradleInfo().appId}/${P.pkg}.${target}} from ${from.name}`, false);
+    if (!declared) {
+      const callLine = (P.files[from.path] || '').split('\n').findIndex(l => /startActivity\s*\(/.test(l)) + 1 || null;
+      return crash(new Kt('android.content.ActivityNotFoundException', `Unable to find explicit activity class {${gradleInfo().appId}/${P.pkg}.${target}}; have you declared this activity in your AndroidManifest.xml?`), `${from.name}.startActivity`, callLine);
+    }
+    await lifecycleOf(from, ['onPause']);
+    const ok = await createActivity(target, intent);
+    if (ok) await lifecycleOf(from, ['onStop']);
+  }
+  // finish() or Back on the top activity
+  async function finishActivity(act) {
+    if (!act || emu.act !== act) return;
+    const i = emu.stack.indexOf(act);
+    const prev = emu.stack[i - 1];
+    log('D', 'ActivityTaskManager', `finishActivity ${act.name}`, false);
+    await lifecycleOf(act, ['onPause']);
+    if (prev) {
+      showAct(prev);
+      await lifecycleOf(prev, ['onRestart', 'onStart', 'onResume']);
+      await lifecycleOf(act, ['onStop', 'onDestroy']);
+      emu.stack.splice(emu.stack.indexOf(act), 1);
+    } else {
+      await lifecycleOf(act, ['onStop', 'onDestroy']);
+      emu.stack.splice(emu.stack.indexOf(act), 1);
+      showLauncher();
+    }
+  }
+
+  function crash(e, where, lineHint) {
+    const act = emu.act;
+    if (!act) return;
     const k = K.toKotlinException(e);
     const g = gradleInfo();
-    const line = kotlinLineFromStack(e);
-    const kp = kotlinPath();
-    const fn = where || 'MainActivity.onCreate$lambda$0';
+    const line = kotlinLineFromStack(e) || lineHint;
+    const file = act.path ? act.path.split('/').pop() : 'MainActivity.java';
+    const fn = where || (file.endsWith('.java') ? `${act.name}$1.onClick` : `${act.name}.onCreate$lambda$0`);
     log('E', 'AndroidRuntime', 'FATAL EXCEPTION: main');
     log('E', 'AndroidRuntime', `Process: ${g.appId}, PID: ${emu.pid}`);
     log('E', 'AndroidRuntime', `${k.name}: ${k.msg}`);
-    log('E', 'AndroidRuntime', `\tat ${P.pkg}.${fn}(MainActivity.kt:${line || '?'})`);
+    log('E', 'AndroidRuntime', `\tat ${P.pkg}.${fn}(${file}:${line || '?'})`);
     if (where && /onCreate|onStart|onResume|init/.test(where)) log('E', 'AndroidRuntime', '\tat android.app.Activity.performCreate(Activity.java:8595)');
     else log('E', 'AndroidRuntime', '\tat android.view.View.performClick(View.java:7659)');
     log('E', 'AndroidRuntime', '\tat android.os.Handler.dispatchMessage(Handler.java:106)');
     log('E', 'AndroidRuntime', '\tat android.app.ActivityThread.main(ActivityThread.java:8705)');
     log('I', 'Process', `Sending signal. PID: ${emu.pid} SIG: 9`);
-    emu.act = null; emu.actState = 'destroyed';
+    emu.act = null;
     const box = document.createElement('div'); box.className = 'crash';
     box.innerHTML = `<div class="crash-box"><b>${esc(appLabel())} keeps stopping</b><button data-a="info">App info</button><button data-a="close">Close app</button></div>`;
     screen.appendChild(box);
     box.addEventListener('click', ev => { if (ev.target.closest('button')) showLauncher(); });
     showBottom('logcat');
-    if (line && kp) { problemsCrash = { path: kp, line }; flashStatus(`App crashed: ${k.name} at MainActivity.kt:${line} — see Logcat`); }
+    if (line) flashStatus(`App crashed: ${k.name} at ${file}:${line} — see Logcat`);
   }
-  let problemsCrash = null;
   function kotlinLineFromStack(e) {
     const st = String(e && e.stack || '');
     const m = st.match(/<anonymous>:(\d+):\d+/) || st.match(/Function:(\d+):\d+/) || st.match(/eval[^\n]*?:(\d+):\d+/);
     if (!m) return null;
-    // translated code keeps Kotlin line numbers; Function() adds 2 lines of header and our 1-line prelude
+    // translated code keeps the source line numbers; Function() adds 2 lines of header and our 1-line prelude
     return Math.max(1, Number(m[1]) - 2);
   }
 
-  async function destroyActivity(keepProcess, silent) {
-    if (!emu.act) return;
-    if (emu.actState === 'resumed') await lifecycle(['onPause']);
-    if (emu.actState === 'paused') await lifecycle(['onStop']);
-    if (emu.act && emu.actState === 'stopped') await lifecycle(['onDestroy']);
-    emu.act = null;
+  // destroy the top activity (rotation, re-install)
+  async function destroyActivity() {
+    const act = emu.act;
+    if (!act) return;
+    if (act.state === 'resumed') await lifecycleOf(act, ['onPause']);
+    if (act.state === 'paused') await lifecycleOf(act, ['onStop']);
+    if (act.state === 'stopped') await lifecycleOf(act, ['onDestroy']);
+    const i = emu.stack.indexOf(act); if (i >= 0) emu.stack.splice(i, 1);
   }
   async function backPressed() {
     if (emu.state === 'app' && emu.act) {
       log('D', 'OnBackPressedDispatcher', 'onBackPressed → finish()', false);
-      await destroyActivity(true);
-      showLauncher();
+      await finishActivity(emu.act);
     } else if (emu.state === 'recents' && emu.act) { await resumeFromStopped(); }
   }
   async function homePressed() {
@@ -705,17 +864,16 @@
     if (emu.state === 'off' || emu.state === 'booting') return;
     emu.state = 'recents';
     screen.innerHTML = `<div class="launcher" style="display:grid;place-items:center;padding:20px">
-      ${emu.act ? `<button id="recentCard" style="width:72%;height:60%;border-radius:18px;border:0;background:#fffbfe;color:#1d1b20;font:14px Roboto,sans-serif;box-shadow:0 10px 30px #0008">${esc(appLabel())}<br><small style="color:#777">tap to return</small></button>` : '<div style="opacity:.8">No recent items</div>'}</div>`;
+      ${emu.act ? `<button id="recentCard" style="width:72%;height:60%;border-radius:18px;border:0;background:#fffbfe;color:#1d1b20;font:14px Roboto,sans-serif;box-shadow:0 10px 30px #0008">${esc(appLabel())}<br><small style="color:#777">${esc(emu.act.name)} · tap to return</small></button>` : '<div style="opacity:.8">No recent items</div>'}</div>`;
     const c = $('#recentCard'); if (c) c.addEventListener('click', resumeFromStopped);
   }
   async function resumeFromStopped() {
     if (!emu.act) return createActivityFresh();
-    emu.state = 'app';
-    screen.innerHTML = ''; screen.appendChild(emu.act.root);
+    showAct(emu.act);
     if (emu.actState === 'stopped') await lifecycle(['onRestart', 'onStart', 'onResume']);
     else if (emu.actState === 'paused') await lifecycle(['onResume']);
   }
-  async function createActivityFresh() { if (!emu.pid) newProcess(); await createActivity(); }
+  async function createActivityFresh() { if (!emu.pid) newProcess(); await createActivity('MainActivity', null); }
   async function launchFromLauncher() {
     if (emu.act && emu.actState === 'stopped') return resumeFromStopped();
     return createActivityFresh();
@@ -724,20 +882,21 @@
     if (emu.state === 'off' || emu.state === 'booting') return;
     emu.land = !emu.land;
     $('#phone').classList.toggle('land', emu.land);
-    $('#emuPanel').style.width = emu.land ? '600px' : '';
+    $('#emuPanel').classList.toggle('land', emu.land);
     if (emu.state === 'app' && emu.act) {
+      const top = emu.act;
       log('I', 'ActivityTaskManager', 'Config changes=480 {orientation=' + (emu.land ? 'LANDSCAPE' : 'PORTRAIT') + '} → relaunching activity', false);
       const saved = {};
-      for (const [id, v] of Object.entries(emu.act.ref.views || {})) { const inp = v.el.matches('input') ? v.el : v.el.querySelector('input'); if (inp) saved[id] = inp.type === 'checkbox' ? inp.checked : inp.value; }
-      await destroyActivity(true);
+      for (const [id, v] of Object.entries(top.ref.views || {})) { const inp = v.el.matches('input') ? v.el : v.el.querySelector('input'); if (inp) saved[id] = inp.type === 'checkbox' || inp.type === 'radio' ? inp.checked : inp.value; }
+      await destroyActivity();
       emu.saved = saved;
       await sleep(80);
-      await createActivity();
+      await createActivity(top.name, top.intent);
       markLesson('rotate');
     } else if (emu.state === 'home') showLauncher();
   }
   async function stopApp(quiet) {
-    if (emu.act) { log('I', 'ActivityManager', `Force stopping ${P ? gradleInfo().appId : ''}`, false); emu.act = null; emu.actState = 'destroyed'; }
+    if (emu.act) { log('I', 'ActivityManager', `Force stopping ${P ? gradleInfo().appId : ''}`, false); emu.act = null; }
     if (emu.state === 'app' || emu.state === 'recents') showLauncher();
     if (!quiet && P) bLine('<span class="muted">Process stopped (no lifecycle callbacks — the process was killed).</span>');
   }
@@ -751,7 +910,6 @@
     emu.act = null; emu.state = 'off'; emu.installed = false; screen.innerHTML = '<div class="boot"></div>'; log('I', 'emulator', 'Emulator shut down', false, 1);
   });
   $('#emuClose').addEventListener('click', () => $('#emuPanel').hidden = true);
-  // Lifecycle logs carry the "mine" flag; when the user presses buttons we also want lessons to notice.
 
   // ================= Terminal =================
   const termOut = $('#termOut');

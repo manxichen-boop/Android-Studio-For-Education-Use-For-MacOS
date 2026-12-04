@@ -7,7 +7,11 @@
     'override private public protected internal lateinit open abstract data sealed companion this super ' +
     'null true false is as in try catch finally throw by get set const suspend init enum').split(' '));
 
-  function kotlin(src) {
+  const JKW = new Set(('package import class interface extends implements new return void int long double float boolean char byte short ' +
+    'if else switch case default for while do break continue public private protected static final abstract this super ' +
+    'null true false try catch finally throw throws instanceof').split(' '));
+
+  function kotlin(src, kw = KW) {
     let out = '', i = 0;
     const re = /(\/\/[^\n]*)|(\/\*[\s\S]*?(?:\*\/|$))|("(?:\\.|[^"\\\n])*"?)|('(?:\\.|[^'\\\n])*'?)|(@[A-Za-z_]\w*)|(\b\d[\d_]*(?:\.\d+)?[fFL]?\b)|([A-Za-z_]\w*)|([\s\S])/g;
     let m;
@@ -18,7 +22,7 @@
       else if (m[6]) out += span('n', m[0]);
       else if (m[7]) {
         const w = m[7];
-        if (KW.has(w)) out += span('k', w);
+        if (kw.has(w)) out += span('k', w);
         else if (/^[A-Z]/.test(w)) out += span('t', w);
         else if (src[re.lastIndex] === '(' || src.slice(re.lastIndex).startsWith(' {')) out += span('f', w);
         else out += esc(w);
@@ -68,6 +72,7 @@
 
   window.DSE_highlight = function (path, src) {
     if (/\.(kt|kts)$/.test(path)) return kotlin(src);
+    if (/\.java$/.test(path)) return kotlin(src, JKW);
     if (/\.xml$/.test(path)) return xml(src);
     if (/\.toml$/.test(path)) return toml(src);
     return esc(src);

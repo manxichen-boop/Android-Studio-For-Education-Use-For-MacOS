@@ -23,12 +23,13 @@
 
   // ---- resources --------------------------------------------------------
   function readValues(files) {
-    const res = { string: {}, color: {} };
+    const res = { string: {}, color: {}, array: {} };
     for (const [path, src] of Object.entries(files)) {
       if (!/res\/values\/[^/]+\.xml$/.test(path)) continue;
       const p = parseXml(src);
       if (p.error) continue;
       p.doc.querySelectorAll('string').forEach(n => res.string[n.getAttribute('name')] = n.textContent);
+      p.doc.querySelectorAll('string-array').forEach(n => res.array[n.getAttribute('name')] = Array.from(n.querySelectorAll('item')).map(i => i.textContent));
       p.doc.querySelectorAll('color').forEach(n => res.color[n.getAttribute('name')] = n.textContent.trim());
     }
     return res;
@@ -69,7 +70,7 @@
 
   // ---- inflate ----------------------------------------------------------
   const SUPPORTED = new Set(['LinearLayout', 'FrameLayout', 'ScrollView', 'ConstraintLayout', 'TextView', 'Button',
-    'EditText', 'ImageView', 'CheckBox', 'Switch', 'View', 'Space', 'RelativeLayout']);
+    'EditText', 'ImageView', 'CheckBox', 'Switch', 'View', 'Space', 'RelativeLayout', 'RadioGroup', 'RadioButton', 'Spinner', 'ListView']);
 
   function shortName(tag) {
     const s = tag.split('.').pop();
@@ -125,6 +126,28 @@
           if (a(n, 'checked') === 'true') cb.checked = true;
           const sp = document.createElement('span'); sp.textContent = text;
           if (type === 'Switch') { el.append(sp, cb); el.style.justifyContent = 'space-between'; } else el.append(cb, sp);
+          break;
+        }
+        case 'RadioButton': {
+          el = document.createElement('label'); el.className = 'av av-check';
+          const rb = document.createElement('input'); rb.type = 'radio';
+          if (a(n, 'checked') === 'true') rb.checked = true;
+          const sp = document.createElement('span'); sp.textContent = text;
+          el.append(rb, sp);
+          break;
+        }
+        case 'Spinner': {
+          el = document.createElement('select'); el.className = 'av av-spin';
+          const ent = a(n, 'entries');
+          const items = ent && ent.startsWith('@array/') ? (res.array[ent.slice(7)] || (problems.push(`Cannot resolve symbol '${ent}'`), [])) : (opts.design ? ['Item 1'] : []);
+          items.forEach(t => { const o = document.createElement('option'); o.textContent = t; el.appendChild(o); });
+          break;
+        }
+        case 'ListView': {
+          el = document.createElement('div'); el.className = 'av av-list';
+          const ent = a(n, 'entries');
+          const items = ent && ent.startsWith('@array/') ? (res.array[ent.slice(7)] || (problems.push(`Cannot resolve symbol '${ent}'`), [])) : (opts.design ? ['Item 1', 'Item 2', 'Item 3'] : []);
+          items.forEach(t => { const r = document.createElement('div'); r.className = 'av-row'; r.textContent = t; el.appendChild(r); });
           break;
         }
         case 'ImageView':
@@ -196,11 +219,13 @@
       }
 
       // ----- containers -----
-      const isGroup = ['LinearLayout', 'FrameLayout', 'ScrollView', 'ConstraintLayout', 'RelativeLayout'].includes(type);
+      const isGroup = ['LinearLayout', 'FrameLayout', 'ScrollView', 'ConstraintLayout', 'RelativeLayout', 'RadioGroup'].includes(type);
       if (isGroup) {
         let childType;
-        if (type === 'LinearLayout') {
-          const horiz = a(n, 'orientation') === 'horizontal';
+        if (type === 'LinearLayout' || type === 'RadioGroup') {
+          // real Android: LinearLayout defaults to horizontal, RadioGroup defaults to vertical
+          const o = a(n, 'orientation');
+          const horiz = type === 'RadioGroup' ? o === 'horizontal' : o !== 'vertical';
           el.style.display = 'flex';
           el.style.flexDirection = horiz ? 'row' : 'column';
           el.style.alignItems = 'flex-start';
@@ -223,11 +248,17 @@
           el.appendChild(ce);
         }
         if (childType === 'abs') el._needsSolve = true;
+        if (type === 'RadioGroup') {
+          const gname = 'rg' + Math.random().toString(36).slice(2, 8);
+          el.querySelectorAll('input[type=radio]').forEach(r => r.name = gname);
+        }
       } else if (grav) {
         el.style.textAlign = /center_horizontal|^center$|center\||\|center$/.test(grav) ? 'center' : /end|right/.test(grav) ? 'right' : 'left';
         if (type === 'TextView' && /center_vertical|^center$/.test(grav)) { el.style.display = 'flex'; el.style.alignItems = 'center'; el.style.justifyContent = el.style.textAlign === 'center' ? 'center' : 'flex-start'; }
       }
 
+      const oc = a(n, 'onClick');
+      if (oc) el.dataset.onclick = oc;
       const idv = a(n, 'id');
       if (idv) {
         const id = idv.replace(/^@\+?id\//, '');
